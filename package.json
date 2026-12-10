@@ -1,0 +1,15 @@
+{
+  "name": "chat-with-docs",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "migrate": "npm run migrate -w api",
+    "dev": "npm run dev -w api",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "check:ai": "npm run check:ai -w api"
+  }
+}
