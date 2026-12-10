@@ -8,8 +8,13 @@
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
     "migrate": "npm run migrate -w api",
-    "dev": "npm run dev -w api",
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w api\" \"npm run dev -w web\"",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "check:ai": "npm run check:ai -w api"
+    "check:ai": "npm run check:ai -w api",
+    "dev:api": "npm run dev -w api",
+    "dev:web": "npm run dev -w web"
+  },
+  "devDependencies": {
+    "concurrently": "10.0.7"
   }
 }

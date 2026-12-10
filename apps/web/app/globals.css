@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f3f5f6;   /* page background, cool like office paper */
+  --color-sheet: #ffffff;   /* surfaces */
+  --color-ink: #17222d;     /* text */
+  --color-muted: #586674;   /* secondary text */
+  --color-rule: #d3dae0;    /* borders */
+  --color-accent: #1d5a85;  /* actions, links */
+  --color-accent-ink: #154466;
+  --color-mark: #ffe27a;    /* highlighter: marks the exact text an answer came from */
+  --color-danger: #a12e28;
+
+  --font-sans: "Public Sans Variable", system-ui, sans-serif;
+  --font-serif: "Newsreader Variable", Georgia, serif;
+}
+
+@layer base {
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}

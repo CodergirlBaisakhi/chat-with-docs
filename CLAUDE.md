@@ -2,7 +2,7 @@
 
 Chat-with-your-documents RAG app. TypeScript everywhere.
 - apps/api: Express + Postgres (pgvector). Plain SQL via `pg`, no ORM.
-- apps/web: Next.js + Tailwind.
+- apps/web: Next.js 16 (App Router) + Tailwind v4. The browser calls `/api/*` only; Next rewrites it to Express. Client calls use `lib/api.ts`; server components check auth with `lib/server-auth.ts`.
 - AI: Google Gemini (embeddings + chat), only via `apps/api/src/ai/index.ts`.
 
 ## Non-negotiable rules
@@ -25,3 +25,5 @@ Chat-with-your-documents RAG app. TypeScript everywhere.
 - Small focused modules. Errors returned to clients are generic.
 8. **AI calls go through `ai/index.ts` only.** Never call a provider SDK or URL from
    anywhere else. Never log prompt bodies or model output; they contain user documents.
+9. **Auth on every data route.** Protected routes use `requireAuth`, and get the user
+   id only through `userIdOf(req)`. Wrap async handlers in `ah()`.

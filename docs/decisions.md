@@ -30,3 +30,40 @@
 - **Backoff on 429/5xx,** because free-tier rate limits are low and large PDFs
   mean many embedding calls.
 - **Never log prompt bodies.** They contain user documents.
+
+## Step 2: Authentication
+- **Own email + password auth, no third-party auth provider.** Fewer moving parts
+  and no extra service seeing user data. Trade-off: no OAuth, no password reset yet.
+- **scrypt (built into Node) for passwords.** Memory-hard and needs no native
+  package, so it installs cleanly on every platform.
+- **Server-side sessions, not JWTs.** Logout and account deletion take effect
+  immediately. The database stores only an HMAC of each token, so a leaked
+  sessions table can't be turned into working cookies.
+- **Cookie: httpOnly, SameSite=Lax, Secure in production.** JavaScript can't read it,
+  and it isn't sent on cross-site POSTs, which blocks CSRF on state-changing routes.
+  In production the frontend will proxy `/api` to the backend so the cookie is
+  first-party.
+- **No account enumeration on login:** one generic error, and a dummy hash check
+  when the email doesn't exist so timing is the same. Signup does say "email already
+  exists"; accepted for usability.
+- **Delete account** (password-confirmed) removes everything the user owns through
+  foreign-key cascades. "When I delete something, it's gone" applies to accounts too.
+- **Rate limiting** on signup, login and account deletion.
+
+## Step 3: Frontend shell (built before ingestion)
+- **Built the UI before ingestion** so every later feature can be tested in the
+  browser like a real user would, instead of through curl.
+- **Next proxies `/api/*` to Express.** The browser only ever talks to one origin, so
+  the session cookie is first-party (no third-party cookie problems in production)
+  and CORS is irrelevant for normal use.
+- **Auth is checked on the server** in the `(app)` layout before any page renders,
+  so signed-out users never see a flash of a private page.
+- **Account deletion in the UI** with password and typed confirmation.
+- **Design:** cool "office paper" palette, Public Sans for the interface and Newsreader
+  (a serif) for any text quoted from a document, so quoted text always looks different
+  from the app's own words. A highlighter yellow marks the exact passage an answer
+  came from. The sign-in page shows this instead of describing it.
+- **Fonts self-hosted via npm (Fontsource),** not fetched from Google at build time:
+  builds work offline and in Docker, and no third party sees our users' page loads.
+- **Dependencies pinned to exact versions** at least two weeks old, to reduce
+  supply-chain risk from freshly published releases.
