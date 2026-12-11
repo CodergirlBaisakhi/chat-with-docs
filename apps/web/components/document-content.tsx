@@ -27,8 +27,8 @@ export function DocumentContent({ id }: { id: string }) {
   const { document: d, chunks } = data;
   return (
     <>
-      <Link href="/documents" className="text-sm text-muted hover:text-ink">
-        ← Documents
+      <Link href="/chat" className="text-sm text-muted hover:text-ink">
+        ← Back to your documents and chats
       </Link>
       <h1 className="mt-3 text-2xl font-semibold tracking-tight">{d.title}</h1>
       <p className="mt-2 text-muted">

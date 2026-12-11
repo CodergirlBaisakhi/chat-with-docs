@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { ChatMessage, Citation, ConversationSummary, DocumentSummary } from "@/lib/types";
+import { UploadZone } from "../upload-zone";
 import { Composer } from "./composer";
+import { DocumentsPanel } from "./documents-panel";
 import { AssistantMessage, Thinking, UserMessage } from "./message";
-import { ChatList } from "./sidebar";
+import { Sidebar } from "./sidebar";
 import { SourcePanel } from "./source-panel";
 
 const EXAMPLES = [
@@ -22,7 +23,8 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadingThread, setLoadingThread] = useState(Boolean(initialId));
   const [notFound, setNotFound] = useState(false);
-  const [docs, setDocs] = useState<DocumentSummary[] | null>(null);
+  const [allDocs, setAllDocs] = useState<DocumentSummary[] | null>(null);
+  const [maxMb, setMaxMb] = useState(25);
   const [scope, setScope] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<string | null>(null);
@@ -31,37 +33,72 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
   const [drawer, setDrawer] = useState(false);
   const end = useRef<HTMLDivElement>(null);
 
+  const readyDocs = (allDocs ?? []).filter((d) => d.currentVersion !== null);
+  const noDocs = allDocs !== null && allDocs.length === 0;
+  const nothingReady = allDocs !== null && readyDocs.length === 0;
+
   const loadConversations = useCallback(() => {
     api<{ conversations: ConversationSummary[] }>("/conversations")
       .then((r) => setConversations(r.conversations))
       .catch(() => setConversations([]));
   }, []);
 
-  useEffect(() => {
-    loadConversations();
-    api<{ documents: DocumentSummary[] }>("/documents")
-      .then((r) => setDocs(r.documents.filter((d) => d.currentVersion !== null)))
-      .catch(() => setDocs([]));
-  }, [loadConversations]);
+  const loadDocs = useCallback(() => {
+    api<{ documents: DocumentSummary[]; maxUploadMb: number }>("/documents")
+      .then((r) => {
+        setAllDocs(r.documents);
+        setMaxMb(r.maxUploadMb);
+      })
+      .catch(() => setAllDocs((d) => d ?? []));
+  }, []);
 
-  useEffect(() => {
-    if (!initialId) return;
-    api<{ conversation: { title: string }; messages: ChatMessage[] }>(`/conversations/${initialId}`)
+  const loadThread = useCallback((id: string) => {
+    return api<{ conversation: { title: string }; messages: ChatMessage[] }>(`/conversations/${id}`)
       .then((r) => {
         setMessages(r.messages);
         setTitle(r.conversation.title);
       })
       .catch(() => setNotFound(true))
       .finally(() => setLoadingThread(false));
-  }, [initialId]);
+  }, []);
+
+  useEffect(() => {
+    loadConversations();
+    loadDocs();
+  }, [loadConversations, loadDocs]);
+
+  useEffect(() => {
+    if (initialId) void loadThread(initialId);
+  }, [initialId, loadThread]);
+
+  // Keep the document list live while anything is being read.
+  const processing = allDocs?.some((d) => d.latestStatus === "processing") ?? false;
+  useEffect(() => {
+    if (!processing) return;
+    const t = setTimeout(loadDocs, 2500);
+    return () => clearTimeout(t);
+  }, [processing, allDocs, loadDocs]);
+
+  // Drop search-scope choices for documents that no longer exist.
+  useEffect(() => {
+    if (allDocs) setScope((s) => (s.some((id) => !readyDocs.some((d) => d.id === id)) ? s.filter((id) => readyDocs.some((d) => d.id === id)) : s));
+  }, [allDocs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, pending]);
 
+  // After a document is added, replaced or deleted: refresh the list, and the open chat
+  // (answers that used a deleted document are blanked on the server).
+  const documentsChanged = useCallback(() => {
+    loadDocs();
+    if (conversationId) void loadThread(conversationId);
+    setSource(null);
+  }, [loadDocs, loadThread, conversationId]);
+
   async function send(text = draft) {
     const question = text.trim();
-    if (!question || pending) return;
+    if (!question || pending || nothingReady) return;
     setPending(question);
     setDraft("");
     setError(null);
@@ -103,20 +140,20 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
     loadConversations();
   }
 
-  const empty = !loadingThread && messages.length === 0 && !pending;
-  const noDocs = docs !== null && docs.length === 0;
+  const documentsNode = <DocumentsPanel docs={allDocs} maxMb={maxMb} onChanged={documentsChanged} />;
+  const empty = !loadingThread && messages.length === 0 && !pending && !notFound;
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem)]">
-      {/* Conversation list: column on desktop, drawer on mobile */}
-      <aside className="hidden w-64 shrink-0 border-r border-rule bg-sheet/60 md:block">
-        <ChatList conversations={conversations} activeId={conversationId} onNew={newChat} />
+      {/* Documents + chats: a column on desktop, a drawer on mobile */}
+      <aside className="hidden w-80 shrink-0 border-r border-rule bg-sheet/60 md:block">
+        <Sidebar documents={documentsNode} conversations={conversations} activeId={conversationId} onNew={newChat} />
       </aside>
       {drawer && (
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 bg-ink/30" onClick={() => setDrawer(false)} aria-hidden />
-          <div className="fade-up absolute inset-y-0 left-0 w-72 bg-sheet shadow-xl">
-            <ChatList conversations={conversations} activeId={conversationId} onNew={newChat} onPick={() => setDrawer(false)} />
+          <div className="fade-up absolute inset-y-0 left-0 w-[88%] max-w-sm bg-sheet shadow-xl">
+            <Sidebar documents={documentsNode} conversations={conversations} activeId={conversationId} onNew={newChat} onPick={() => setDrawer(false)} />
           </div>
         </div>
       )}
@@ -124,9 +161,9 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-12 shrink-0 items-center gap-3 border-b border-rule px-4 sm:px-6">
           <button type="button" onClick={() => setDrawer(true)} className="rounded-md border border-rule px-2.5 py-1 text-sm md:hidden">
-            Chats
+            Documents &amp; chats
           </button>
-          <p className="truncate text-sm font-medium">{title ?? "New question"}</p>
+          <p className="hidden truncate text-sm font-medium md:block">{title ?? "New question"}</p>
           {conversationId && (
             <button type="button" onClick={deleteChat} className="ml-auto text-sm text-muted hover:text-danger">
               Delete chat
@@ -135,7 +172,7 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-4 sm:px-6 py-8">
+          <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
             {notFound && (
               <p className="text-muted">
                 This chat doesn’t exist or was deleted.{" "}
@@ -146,28 +183,31 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
               </p>
             )}
 
-            {empty && !notFound && (
-              <div className="fade-up pt-6 sm:pt-14 text-center">
-                <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight">What do you need to know?</h1>
-                <p className="mx-auto mt-3 max-w-md text-muted leading-relaxed">
+            {empty && noDocs && (
+              <div className="fade-up pt-4 sm:pt-12">
+                <h1 className="text-center text-3xl font-semibold tracking-tight sm:text-4xl">Add a document to get started</h1>
+                <p className="mx-auto mb-8 mt-3 max-w-md text-center leading-relaxed text-muted">
+                  Then ask questions in plain language. Answers come only from your documents, and every claim links to the passage it came from.
+                </p>
+                <UploadZone onUploaded={documentsChanged} maxMb={maxMb} />
+                <p className="mt-3 text-center text-xs text-muted">Only you can see your documents. To read and search them, their text is sent to Google’s Gemini API.</p>
+              </div>
+            )}
+
+            {empty && !noDocs && allDocs !== null && (
+              <div className="fade-up pt-6 text-center sm:pt-14">
+                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">What do you need to know?</h1>
+                <p className="mx-auto mt-3 max-w-md leading-relaxed text-muted">
                   Answers come only from your documents, and every claim links to the exact passage it came from.
                 </p>
-                {noDocs ? (
-                  <div className="mt-8">
-                    <Link href="/documents" className="inline-block rounded-md bg-accent px-4 py-2.5 font-medium text-white hover:bg-accent-ink">
-                      Upload your first document
-                    </Link>
-                  </div>
+                {nothingReady ? (
+                  <p className="mt-8 text-sm text-muted" aria-live="polite">
+                    {processing ? "Reading your document… you can ask as soon as it’s ready." : "None of your documents could be read. Check the panel on the left, or add another file."}
+                  </p>
                 ) : (
                   <div className="mt-8 flex flex-wrap justify-center gap-2">
                     {EXAMPLES.map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => void send(q)}
-                        disabled={!docs}
-                        className="rounded-full border border-rule bg-sheet px-4 py-2 text-sm hover:border-accent hover:text-accent"
-                      >
+                      <button key={q} type="button" onClick={() => void send(q)} className="rounded-full border border-rule bg-sheet px-4 py-2 text-sm hover:border-accent hover:text-accent">
                         {q}
                       </button>
                     ))}
@@ -202,25 +242,26 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
           </div>
         </div>
 
-        <div className="shrink-0 px-4 sm:px-6 pb-4 pt-2">
+        <div className="shrink-0 px-4 pb-4 pt-2 sm:px-6">
           <div className="mx-auto w-full max-w-3xl">
             {error && (
               <p role="alert" className="mb-2 text-sm text-danger">
                 {error}
               </p>
             )}
+            {!noDocs && nothingReady && (
+              <p className="mb-2 text-sm text-muted">You can ask once a document has been read.</p>
+            )}
             <Composer
               value={draft}
               onChange={setDraft}
               onSend={() => void send()}
-              disabled={Boolean(pending) || noDocs}
-              docs={docs ?? []}
+              disabled={Boolean(pending) || allDocs === null || nothingReady}
+              docs={readyDocs}
               scope={scope}
               onScope={setScope}
             />
-            <p className="mt-2 text-center text-xs text-muted">
-              Enter to send, Shift+Enter for a new line. Always check important answers against the source.
-            </p>
+            <p className="mt-2 text-center text-xs text-muted">Enter to send, Shift+Enter for a new line. Always check important answers against the source.</p>
           </div>
         </div>
       </section>

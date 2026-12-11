@@ -163,3 +163,15 @@
 - **Small-host settings:** `INGEST_CONCURRENCY`, `MAX_UPLOAD_MB`, heap caps per process.
 - **Migrations run on every start,** so a fresh deploy or `docker compose up` needs no manual step.
 - **The UI discloses that text is sent to Gemini.** True in every configuration.
+
+## Step 7: One screen instead of three pages
+- **Documents and chat are one workspace.** Documents (add, status, new version, delete) live in a
+  left panel above past chats; the conversation fills the middle; sources open on the right. Nobody
+  has to leave the conversation to add or fix a document, and a deleted document's answers are
+  refreshed in the open chat straight away.
+- **The Account page is gone, but account deletion is not.** It moved into the menu under the
+  user's initial (Sign out, Delete account), behind a confirmation with the password. The brief's
+  "when I delete something it's gone" has to be reachable.
+- **First-run flow:** with no documents, the middle of the screen is the upload area; once a
+  document is being read, the chat tells the user they can ask as soon as it's ready.
+- Old `/documents` and `/account` links redirect to the workspace.

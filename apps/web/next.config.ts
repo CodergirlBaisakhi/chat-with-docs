@@ -17,6 +17,14 @@ const config: NextConfig = {
     return [{ source: "/api/:path*", destination: `${API_URL}/:path*` }];
   },
 
+  // Documents and chat used to be separate pages; old links land on the single workspace.
+  async redirects() {
+    return [
+      { source: "/documents", destination: "/chat", permanent: false },
+      { source: "/account", destination: "/chat", permanent: false },
+    ];
+  },
+
   async headers() {
     return [
       {
