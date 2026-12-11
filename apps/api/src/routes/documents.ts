@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Router, type RequestHandler } from "express";
 import multer from "multer";
 import { z } from "zod";
+import { env } from "../env.js";
 import { pool, withTransaction } from "../db/pool.js";
 import { ah } from "../http/async.js";
 import { requireAuth, userIdOf } from "../auth/middleware.js";
@@ -12,7 +13,7 @@ import { processVersion } from "../ingest/pipeline.js";
 export const documentsRouter = Router();
 documentsRouter.use(requireAuth);
 
-const MAX_BYTES = 25 * 1024 * 1024;
+const MAX_BYTES = env.MAX_UPLOAD_MB * 1024 * 1024;
 
 // Memory storage: the original file is never written to disk or kept after processing.
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 1, fields: 5 } }).single("file");
@@ -21,7 +22,7 @@ const receiveFile: RequestHandler = (req, res, next) => {
   upload(req, res, (err: unknown) => {
     if (err instanceof multer.MulterError) {
       const tooBig = err.code === "LIMIT_FILE_SIZE";
-      res.status(tooBig ? 413 : 400).json({ error: tooBig ? "Files can be up to 25 MB." : "Upload one file at a time." });
+      res.status(tooBig ? 413 : 400).json({ error: tooBig ? `Files can be up to ${env.MAX_UPLOAD_MB} MB.` : "Upload one file at a time." });
       return;
     }
     if (err) return next(err);
@@ -141,6 +142,7 @@ documentsRouter.get(
       [userIdOf(req)]
     );
     res.json({
+      maxUploadMb: env.MAX_UPLOAD_MB,
       documents: rows.map((r) => ({
         id: r.id,
         title: r.title,
@@ -192,5 +194,39 @@ documentsRouter.get(
       document: { id: id.data, title: d.title, version: d.version, filename: d.filename, pageCount: d.page_count, warnings: d.warnings ?? [] },
       chunks,
     });
+  })
+);
+
+/**
+ * Real deletion. In one transaction:
+ *  1. answers that cited this document are blanked (their text is removed, not just hidden),
+ *  2. the document is deleted; foreign keys remove its versions, chunks and citations.
+ * The original file was never stored, so there is nothing else to remove.
+ */
+documentsRouter.delete(
+  "/:id",
+  ah(async (req, res) => {
+    const userId = userIdOf(req);
+    const id = uuid.safeParse(req.params.id);
+    if (!id.success) {
+      res.status(404).json({ error: "Document not found." });
+      return;
+    }
+    const deleted = await withTransaction(async (c) => {
+      const owned = await c.query("SELECT 1 FROM documents WHERE id = $1 AND user_id = $2 FOR UPDATE", [id.data, userId]);
+      if (!owned.rowCount) return false;
+      await c.query(
+        `UPDATE messages SET redacted = true, content = ''
+          WHERE user_id = $2 AND id IN (SELECT message_id FROM message_citations WHERE document_id = $1)`,
+        [id.data, userId]
+      );
+      await c.query("DELETE FROM documents WHERE id = $1 AND user_id = $2", [id.data, userId]);
+      return true;
+    });
+    if (!deleted) {
+      res.status(404).json({ error: "Document not found." });
+      return;
+    }
+    res.status(204).end();
   })
 );

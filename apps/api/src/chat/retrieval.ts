@@ -40,7 +40,13 @@ export async function retrieve(userId: string, query: string, documentIds?: stri
   return withTransaction(async (c) => {
     // Keep HNSW returning enough rows after the per-user filter (pgvector 0.8+; ignored otherwise).
     await c.query("SET LOCAL hnsw.ef_search = 100");
-    await c.query("SET LOCAL hnsw.iterative_scan = 'relaxed_order'");
+    // iterative_scan needs pgvector 0.8+. A savepoint keeps an unknown setting from aborting the transaction.
+    await c.query("SAVEPOINT iterative");
+    try {
+      await c.query("SET LOCAL hnsw.iterative_scan = 'relaxed_order'");
+    } catch {
+      await c.query("ROLLBACK TO SAVEPOINT iterative");
+    }
 
     // Joining on current_version_id is what guarantees old versions are never searched.
     const base = `FROM chunks c JOIN documents d ON d.current_version_id = c.version_id

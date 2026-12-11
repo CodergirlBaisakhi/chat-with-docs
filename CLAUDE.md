@@ -34,3 +34,10 @@ Chat-with-your-documents RAG app. TypeScript everywhere.
 12. **Answers are verified before they're returned** (`chat/answer.ts`): real source
     numbers, verbatim quotes, numbers present in cited sources. Never weaken these
     checks to make more answers pass; fix retrieval or the prompt instead.
+13. **Tests run against real Postgres with a fake AI** (`apps/api/test`). Never mock the
+    database: cascades, transactions and pgvector SQL are exactly what the tests exist to exercise.
+    A privacy or deletion fix needs a test that combines features (e.g. replace a version, then delete).
+14. **Deletion finds answers through `message_citations.document_id`.** Never delete or null that
+    link when a version is replaced; only the passage link (`chunk_id`) may go.
+15. **Don't assume client IPs are trustworthy** behind proxies. Brute-force limits must also work
+    per account.

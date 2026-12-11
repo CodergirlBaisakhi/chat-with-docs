@@ -79,6 +79,19 @@ export async function processVersion(job: IngestJob): Promise<void> {
       // Swap: the old version's chunks are deleted in the same transaction the new ones go live,
       // so no answer can ever come from both, or from the old one after this commits.
       if (doc.current_version_id) {
+        // Earlier answers that leaned on the old version keep their text but are labelled as based on an earlier version.
+        await c.query(
+          `UPDATE messages SET stale = true
+            WHERE user_id = $2 AND id IN (
+              SELECT mc.message_id FROM message_citations mc
+                JOIN chunks ch ON ch.id = mc.chunk_id WHERE ch.version_id = $1)`,
+          [doc.current_version_id, job.userId]
+        );
+        // Old quotes are dropped with the old text; the citation row stays so the answer remains linked to its document.
+        await c.query(
+          `UPDATE message_citations SET quote = NULL WHERE chunk_id IN (SELECT id FROM chunks WHERE version_id = $1)`,
+          [doc.current_version_id]
+        );
         await c.query(`DELETE FROM chunks WHERE version_id = $1`, [doc.current_version_id]);
         await c.query(`UPDATE document_versions SET status = 'superseded' WHERE id = $1`, [doc.current_version_id]);
       }
@@ -93,6 +106,7 @@ export async function processVersion(job: IngestJob): Promise<void> {
     let message = "Processing failed. Try uploading the file again.";
     if (err instanceof UserFacingError) message = err.message;
     else if (err instanceof AiError && err.status === 429) message = "The AI service's rate limit was reached. Wait a minute and upload the file again.";
+    else if (err instanceof AiError && [400, 401, 403].includes(err.status)) message = "The AI service didn't accept this server's API key. The site owner needs to check GEMINI_API_KEY.";
     else console.error(`processing ${job.versionId} failed:`, err instanceof AiError ? err.message : err instanceof Error ? err.name : "unknown");
     await pool
       .query(`UPDATE document_versions SET status = 'failed', error = $2 WHERE id = $1 AND status = 'processing'`, [job.versionId, message])

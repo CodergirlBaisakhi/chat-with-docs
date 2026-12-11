@@ -12,7 +12,10 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "check:ai": "npm run check:ai -w api",
     "dev:api": "npm run dev -w api",
-    "dev:web": "npm run dev -w web"
+    "dev:web": "npm run dev -w web",
+    "test": "npm test -w api",
+    "build": "npm run build -w api && npm run build -w web",
+    "start": "node scripts/start.mjs"
   },
   "devDependencies": {
     "concurrently": "10.0.7"

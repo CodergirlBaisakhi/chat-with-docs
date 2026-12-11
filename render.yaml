@@ -1,0 +1,23 @@
+# Render Blueprint: one free web service running the whole app. Database: Neon (free).
+# Dashboard: New > Blueprint > pick this repo. You'll be asked for the two secrets below.
+services:
+  - type: web
+    name: cited
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # paste your Neon connection string
+      - key: GEMINI_API_KEY
+        sync: false # paste your Gemini key
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TRUST_PROXY_HOPS
+        value: "1" # trust only the last hop; can't be spoofed with a fake X-Forwarded-For (see README)
+      - key: INGEST_CONCURRENCY
+        value: "1" # one file at a time: the free instance has 512 MB
+      - key: MAX_UPLOAD_MB
+        value: "12" # large PDFs need several times their size in memory

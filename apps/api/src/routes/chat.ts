@@ -36,8 +36,8 @@ function citationDto(r: CitationRow) {
 
 async function loadMessages(conversationId: string, userId: string) {
   const messages = (
-    await pool.query<{ id: string; role: string; content: string; status: string | null; redacted: boolean; created_at: Date }>(
-      `SELECT id, role, content, status, redacted, created_at FROM messages
+    await pool.query<{ id: string; role: string; content: string; status: string | null; redacted: boolean; stale: boolean; created_at: Date }>(
+      `SELECT id, role, content, status, redacted, stale, created_at FROM messages
         WHERE conversation_id = $1 AND user_id = $2 ORDER BY created_at, id`,
       [conversationId, userId]
     )
@@ -56,7 +56,7 @@ async function loadMessages(conversationId: string, userId: string) {
     )
   ).rows;
   return messages.map((m) => ({
-    id: m.id, role: m.role, content: m.redacted ? "" : m.content, status: m.status, redacted: m.redacted,
+    id: m.id, role: m.role, content: m.redacted ? "" : m.content, status: m.status, redacted: m.redacted, stale: m.stale,
     createdAt: m.created_at, citations: citations.filter((c) => c.message_id === m.id).map(citationDto),
   }));
 }
@@ -142,17 +142,22 @@ chatRouter.post(
       result = await answerQuestion(searchQuery, passages);
     } catch (err) {
       const busy = err instanceof AiError && err.status === 429;
+      const badKey = err instanceof AiError && [401, 403].includes(err.status);
       console.error("answer failed:", err instanceof AiError ? err.message : err instanceof Error ? err.name : "unknown");
       res.status(busy ? 429 : 502).json({
         error: busy
           ? "The AI service’s rate limit was reached. Wait a minute and ask again."
-          : "Couldn’t get an answer right now. Please try again.",
+          : badKey
+            ? "The AI service didn’t accept this server’s API key. The site owner needs to check GEMINI_API_KEY."
+            : "Couldn’t get an answer right now. Please try again.",
       });
       return;
     }
 
     // Save the exchange only once an answer exists, so a failure leaves nothing half-written.
-    const saved = await withTransaction(async (c) => {
+    let saved: { id: string; title: string };
+    try {
+      saved = await withTransaction(async (c) => {
       let convId = conversationId;
       let title: string;
       if (!convId) {
@@ -180,7 +185,15 @@ chatRouter.post(
         );
       }
       return { id: convId, title };
-    });
+      });
+    } catch (err) {
+      // A cited document was deleted or replaced while the answer was being written.
+      if ((err as { code?: string }).code === "23503") {
+        res.status(409).json({ error: "A document changed while I was answering. Please ask again." });
+        return;
+      }
+      throw err;
+    }
 
     res.json({ conversation: saved, messages: (await loadMessages(saved.id, userId)).slice(-2) });
   })

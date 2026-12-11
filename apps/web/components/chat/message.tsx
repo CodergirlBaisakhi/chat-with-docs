@@ -62,6 +62,11 @@ export function AssistantMessage({
 
   return (
     <div className="fade-up">
+      {message.stale && (
+        <p className="mb-2 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+          Based on an earlier version of a document. Ask again for an up-to-date answer.
+        </p>
+      )}
       {message.status === "partial" && (
         <p className="mb-2 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
           Partly answered by your documents
@@ -102,7 +107,7 @@ export function AssistantMessage({
           </ul>
         </div>
       )}
-      {missing && (
+      {missing && !message.stale && (
         <p className="mt-3 text-sm text-muted">
           Some sources for this answer are no longer available because a document was updated or deleted.
         </p>

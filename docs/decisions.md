@@ -137,3 +137,29 @@
 - **Known tuning risk:** the minimum similarity (0.3) and top-8 passage limit were
   chosen by judgment, not measured. Broad questions ("summarize everything") are
   answered from the 8 best passages only, and will often be "partly answered".
+
+## Step 6: Delete, versions, tests, deployment
+- **Deleting a document blanks answers, not just hides them.** The assistant message's text
+  is set to empty in the database (`redacted = true, content = ''`), in the same transaction
+  that deletes the document. Foreign keys remove versions, chunks and citations.
+- **A citation outlives its passage.** Found by a test on real Postgres: replacing a
+  version deleted the old passages and, through `ON DELETE CASCADE`, the links from old
+  answers to them; deleting the document afterwards then couldn't find those answers, and
+  their text survived. Citations are now `ON DELETE SET NULL` on the passage and stay tied
+  to the document (migration 006); old quotes are cleared at replacement.
+- **Answers from a replaced version are kept but labelled** ("Based on an earlier version"),
+  not deleted: the user may still want what they were told, but must not mistake it for current.
+- **Tests run the real server on real Postgres with a fake AI.** Free, offline, no keys, and
+  they exercise the actual SQL (pgvector, full-text, cascades, transactions), which mocks would not.
+  They test guarantees, not answer quality; that needs real documents (docs/test-questions.md).
+- **Mutation check on the isolation test.** Removing one of search's two per-user filters did
+  not fail the test (the second filter held: defence in depth). Removing both did. The test bites.
+- **One container, one URL.** The Next app is public and forwards `/api/*` to Express on
+  localhost. First-party cookies, no CORS, one free service instead of two.
+- **Client IPs can't be trusted through two proxies.** Next's proxy forwards no
+  `X-Forwarded-For`, and Render's behaviour isn't documented. So: a per-account login limit
+  (independent of IPs), a generous per-IP limit as a coarse brake, and `TRUST_PROXY_HOPS`
+  configurable. Trade-off: someone can lock a known email out for 15 minutes.
+- **Small-host settings:** `INGEST_CONCURRENCY`, `MAX_UPLOAD_MB`, heap caps per process.
+- **Migrations run on every start,** so a fresh deploy or `docker compose up` needs no manual step.
+- **The UI discloses that text is sent to Gemini.** True in every configuration.

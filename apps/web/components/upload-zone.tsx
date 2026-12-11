@@ -5,7 +5,7 @@ import { api, ApiError } from "@/lib/api";
 
 const ACCEPT = ".pdf,.docx,.txt,.md";
 
-export function UploadZone({ onUploaded }: { onUploaded: () => void }) {
+export function UploadZone({ onUploaded, maxMb }: { onUploaded: () => void; maxMb: number }) {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export function UploadZone({ onUploaded }: { onUploaded: () => void }) {
             >
               Choose files
             </button>
-            <p className="mt-3 text-sm text-muted">PDF, Word (.docx), text or Markdown. Up to 25 MB each.</p>
+            <p className="mt-3 text-sm text-muted">PDF, Word (.docx), text or Markdown. Up to {maxMb} MB each.</p>
           </>
         )}
         <input

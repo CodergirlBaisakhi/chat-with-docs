@@ -43,7 +43,7 @@ export async function deleteExpiredSessions(): Promise<void> {
 export function setSessionCookie(res: Response, token: string, expiresAt: Date): void {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true, // JavaScript in the page can't read it
-    secure: env.NODE_ENV === "production", // HTTPS only when deployed
+    secure: env.COOKIE_SECURE ? env.COOKIE_SECURE === "true" : env.NODE_ENV === "production", // HTTPS only when deployed
     sameSite: "lax", // not sent on cross-site POSTs, which blocks CSRF on state-changing routes
     expires: expiresAt,
     path: "/",

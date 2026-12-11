@@ -16,13 +16,27 @@ import { requireAuth, userIdOf } from "../auth/middleware.js";
 
 export const authRouter = Router();
 
-// Slows down password guessing. Per IP, 20 attempts per 15 minutes.
+// A coarse brake on abuse from one address. Deliberately generous: behind several proxies the
+// real client IP can't always be verified, and if it can't, many users share this one bucket.
+// The per-account limit below is what actually protects passwords.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: 60,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { error: "Too many attempts. Please wait a few minutes and try again." },
+});
+
+// Also limit per target account, so guessing one person's password is slow
+// no matter how many IP addresses the attempts come from.
+const accountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true, // only failed attempts count
+  keyGenerator: (req) => `login:${String((req.body as { email?: unknown } | undefined)?.email ?? "").trim().toLowerCase().slice(0, 254)}`,
+  standardHeaders: false,
+  legacyHeaders: false,
+  message: { error: "Too many attempts for this account. Please wait a few minutes and try again." },
 });
 
 const credentials = z.object({
@@ -67,6 +81,7 @@ authRouter.post(
 authRouter.post(
   "/login",
   authLimiter,
+  accountLimiter,
   ah(async (req, res) => {
     const parsed = credentials.safeParse(req.body);
     if (!parsed.success) {

@@ -5,10 +5,11 @@
   "scripts": {
     "dev": "tsx watch --env-file=../../.env src/index.ts",
     "migrate": "tsx --env-file=../../.env src/db/migrate.ts",
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-migrations.mjs",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "check:ai": "tsx --env-file=../../.env src/scripts/check-ai.ts"
+    "check:ai": "tsx --env-file=../../.env src/scripts/check-ai.ts",
+    "test": "vitest run"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
@@ -34,6 +35,9 @@
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "@types/multer": "2.3.0",
-    "@types/turndown": "5.0.6"
+    "@types/turndown": "5.0.6",
+    "vitest": "5.1.2",
+    "supertest": "7.3.2",
+    "@types/supertest": "7.2.1"
   }
 }

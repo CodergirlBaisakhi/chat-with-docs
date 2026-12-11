@@ -1,6 +1,8 @@
 // In-process job queue. Enough for one server; a multi-server deployment would
 // need a persistent queue. Jobs hold the file in memory only.
-const CONCURRENCY = 2;
+import { env } from "../env.js";
+
+const CONCURRENCY = env.INGEST_CONCURRENCY;
 const pending: (() => Promise<void>)[] = [];
 let running = 0;
 

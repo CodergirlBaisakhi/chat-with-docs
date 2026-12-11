@@ -40,6 +40,7 @@ export interface ChatMessage {
   content: string;
   status: AnswerStatus | null;
   redacted: boolean;
+  stale: boolean;
   createdAt: string;
   citations: Citation[];
 }
