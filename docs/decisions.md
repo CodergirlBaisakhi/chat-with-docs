@@ -175,3 +175,12 @@
 - **First-run flow:** with no documents, the middle of the screen is the upload area; once a
   document is being read, the chat tells the user they can ask as soon as it's ready.
 - Old `/documents` and `/account` links redirect to the workspace.
+
+## Step 8: Surviving an overloaded AI service
+- **Found in use:** Gemini returned 503 "high demand" and the user saw a generic failure.
+- **Fix:** after one quick retry the chat client switches to a backup model
+  (`GEMINI_FALLBACK_MODEL`, default `gemini-3.5-flash-lite`), also for rate limits (429),
+  since limits are per model. Errors a different model wouldn't fix (bad key) don't fall back.
+  Answers from the backup go through the same server-side verification, so a weaker model can
+  produce more "not found", not more wrong answers.
+- Users now see "The AI service is busy right now" instead of a generic message.

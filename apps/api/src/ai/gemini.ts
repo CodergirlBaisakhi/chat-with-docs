@@ -17,7 +17,7 @@ export class AiError extends Error {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** POST to Gemini with exponential backoff on rate limits (429) and server errors. */
-async function call<T>(path: string, body: unknown): Promise<T> {
+async function call<T>(path: string, body: unknown, maxRetries = MAX_RETRIES): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(`${BASE}/${path}`, {
       method: "POST",
@@ -28,7 +28,7 @@ async function call<T>(path: string, body: unknown): Promise<T> {
     if (res.ok) return (await res.json()) as T;
 
     const retryable = res.status === 429 || res.status >= 500;
-    if (retryable && attempt < MAX_RETRIES) {
+    if (retryable && attempt < maxRetries) {
       await sleep(1000 * 2 ** attempt + Math.random() * 500);
       continue;
     }
@@ -93,9 +93,13 @@ type GenerateResponse = {
   promptFeedback?: { blockReason?: string };
 };
 
+function isBusy(err: unknown): boolean {
+  return err instanceof AiError && (err.status === 429 || err.status >= 500);
+}
+
 export const geminiChat: ChatProvider = {
   async generate({ system, messages, json, temperature = 0.1, maxOutputTokens = 4096 }: GenerateOptions) {
-    const data = await call<GenerateResponse>(`models/${env.GEMINI_CHAT_MODEL}:generateContent`, {
+    const body = {
       systemInstruction: { parts: [{ text: system }] },
       contents: messages.map((m) => ({
         role: m.role === "assistant" ? "model" : "user",
@@ -111,7 +115,23 @@ export const geminiChat: ChatProvider = {
         maxOutputTokens,
         ...(json ? { responseMimeType: "application/json" } : {}),
       },
-    });
+    };
+
+    const fallback = env.GEMINI_FALLBACK_MODEL;
+    const canFallBack = fallback !== "" && fallback !== env.GEMINI_CHAT_MODEL;
+    let data: GenerateResponse;
+    try {
+      // With a backup available, fail over after one quick retry instead of making the user wait.
+      data = await call<GenerateResponse>(`models/${env.GEMINI_CHAT_MODEL}:generateContent`, body, canFallBack ? 1 : MAX_RETRIES);
+    } catch (err) {
+      if (!canFallBack || !isBusy(err)) throw err;
+      console.warn(`chat model busy (${(err as AiError).status}); using fallback model`);
+      try {
+        data = await call<GenerateResponse>(`models/${fallback}:generateContent`, body);
+      } catch {
+        throw err; // report the main model's error, which is the one the owner configured
+      }
+    }
     if (data.promptFeedback?.blockReason) {
       throw new AiError(`Request blocked by safety filter: ${data.promptFeedback.blockReason}`, 400);
     }

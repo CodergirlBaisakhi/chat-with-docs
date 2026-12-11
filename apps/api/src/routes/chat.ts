@@ -142,12 +142,15 @@ chatRouter.post(
       result = await answerQuestion(searchQuery, passages);
     } catch (err) {
       const busy = err instanceof AiError && err.status === 429;
+      const overloaded = err instanceof AiError && err.status >= 500;
       const badKey = err instanceof AiError && [401, 403].includes(err.status);
       console.error("answer failed:", err instanceof AiError ? err.message : err instanceof Error ? err.name : "unknown");
       res.status(busy ? 429 : 502).json({
         error: busy
           ? "The AI service’s rate limit was reached. Wait a minute and ask again."
-          : badKey
+          : overloaded
+            ? "The AI service is busy right now. Wait a few seconds and ask again."
+            : badKey
             ? "The AI service didn’t accept this server’s API key. The site owner needs to check GEMINI_API_KEY."
             : "Couldn’t get an answer right now. Please try again.",
       });

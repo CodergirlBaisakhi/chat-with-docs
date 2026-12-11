@@ -106,6 +106,7 @@ export async function processVersion(job: IngestJob): Promise<void> {
     let message = "Processing failed. Try uploading the file again.";
     if (err instanceof UserFacingError) message = err.message;
     else if (err instanceof AiError && err.status === 429) message = "The AI service's rate limit was reached. Wait a minute and upload the file again.";
+    else if (err instanceof AiError && err.status >= 500) message = "The AI service was busy. Upload the file again in a minute.";
     else if (err instanceof AiError && [400, 401, 403].includes(err.status)) message = "The AI service didn't accept this server's API key. The site owner needs to check GEMINI_API_KEY.";
     else console.error(`processing ${job.versionId} failed:`, err instanceof AiError ? err.message : err instanceof Error ? err.name : "unknown");
     await pool
