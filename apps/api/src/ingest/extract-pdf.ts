@@ -104,7 +104,10 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
   return results;
 }
 
-export async function extractPdf(buf: Buffer): Promise<{ pages: PageText[]; pageCount: number; warnings: string[] }> {
+export async function extractPdf(
+  buf: Buffer,
+  onProgress?: (pagesDone: number, pagesTotal: number) => void
+): Promise<{ pages: PageText[]; pageCount: number; warnings: string[] }> {
   // 1. The PDF's own text layer: always faithful, but tables lose their structure.
   let layer: string[];
   try {
@@ -131,7 +134,16 @@ export async function extractPdf(buf: Buffer): Promise<{ pages: PageText[]; page
   }
   let vision: (string | null)[];
   try {
-    vision = (await mapLimit(batches, CONCURRENCY, (b) => transcribe(src, b))).flat();
+    let done = 0;
+    onProgress?.(0, layer.length);
+    vision = (
+      await mapLimit(batches, CONCURRENCY, async (b) => {
+        const r = await transcribe(src, b);
+        done += b.length;
+        onProgress?.(done, layer.length);
+        return r;
+      })
+    ).flat();
   } catch (err) {
     if (err instanceof AiError && err.status === 429) {
       throw new UserFacingError("The AI service's rate limit was reached. Wait a minute and upload the file again.");

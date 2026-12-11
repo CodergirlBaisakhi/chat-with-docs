@@ -152,11 +152,16 @@ function Row({ d, onChanged }: { d: DocumentSummary; onChanged: () => void }) {
 export function DocumentsPanel({
   docs,
   maxMb,
+  pendingCount,
   onChanged,
+  onUploading,
 }: {
   docs: DocumentSummary[] | null;
   maxMb: number;
+  /** Documents still being read for the first time: shown in the main area until they're ready. */
+  pendingCount: number;
   onChanged: () => void;
+  onUploading?: (name: string | null) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -168,6 +173,7 @@ export function DocumentsPanel({
     const problems: string[] = [];
     for (const file of files) {
       setBusy(file.name);
+      onUploading?.(file.name);
       const form = new FormData();
       form.append("file", file);
       try {
@@ -178,6 +184,7 @@ export function DocumentsPanel({
       }
     }
     setBusy(null);
+    onUploading?.(null);
     setErrors(problems);
     if (input.current) input.current.value = "";
   }
@@ -223,7 +230,11 @@ export function DocumentsPanel({
       )}
 
       {docs === null && <p className="px-4 py-2 text-sm text-muted">Loading…</p>}
-      {docs?.length === 0 && <p className="px-4 py-2 text-sm text-muted">Nothing here yet. Add a PDF, Word or text file, or drop it on this panel.</p>}
+      {docs?.length === 0 && (
+        <p className="px-4 py-2 text-sm text-muted">
+          {pendingCount > 0 ? "Your new document appears here once it’s been read." : "Nothing here yet. Add a PDF, Word or text file, or drop it on this panel."}
+        </p>
+      )}
       {docs && docs.length > 0 && (
         <ul className="divide-y divide-rule/70">
           {docs.map((d) => (

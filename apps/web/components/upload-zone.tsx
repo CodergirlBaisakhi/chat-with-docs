@@ -5,7 +5,7 @@ import { api, ApiError } from "@/lib/api";
 
 const ACCEPT = ".pdf,.docx,.txt,.md";
 
-export function UploadZone({ onUploaded, maxMb }: { onUploaded: () => void; maxMb: number }) {
+export function UploadZone({ onUploaded, onUploading, maxMb }: { onUploaded: () => void; onUploading?: (name: string | null) => void; maxMb: number }) {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -16,6 +16,7 @@ export function UploadZone({ onUploaded, maxMb }: { onUploaded: () => void; maxM
     const problems: string[] = [];
     for (const file of files) {
       setBusy(file.name);
+      onUploading?.(file.name);
       const form = new FormData();
       form.append("file", file);
       try {
@@ -26,6 +27,7 @@ export function UploadZone({ onUploaded, maxMb }: { onUploaded: () => void; maxM
       }
     }
     setBusy(null);
+    onUploading?.(null);
     setErrors(problems);
     if (input.current) input.current.value = "";
   }

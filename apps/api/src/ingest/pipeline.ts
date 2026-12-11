@@ -18,8 +18,12 @@ export interface IngestJob {
   buffer: Buffer;
 }
 
-async function extract(kind: Kind, buf: Buffer): Promise<{ pages: PageText[]; pageCount: number | null; warnings: string[] }> {
-  if (kind === "pdf") return extractPdf(buf);
+async function extract(
+  kind: Kind,
+  buf: Buffer,
+  onProgress: (done: number, total: number) => void
+): Promise<{ pages: PageText[]; pageCount: number | null; warnings: string[] }> {
+  if (kind === "pdf") return extractPdf(buf, onProgress);
   if (kind === "docx") return { pages: await extractDocx(buf), pageCount: null, warnings: [] };
   return { pages: extractText(buf), pageCount: null, warnings: [] };
 }
@@ -44,10 +48,25 @@ async function insertChunks(c: pg.PoolClient, job: IngestJob, chunks: Chunk[], v
   }
 }
 
+/** Best effort: progress is cosmetic, so a failed update never fails the upload. */
+function setProgress(versionId: string, stage: "reading" | "indexing", done: number | null = null, total: number | null = null) {
+  pool
+    .query(
+      `UPDATE document_versions SET progress_stage = $2, progress_done = $3, progress_total = $4
+        WHERE id = $1 AND status = 'processing'`,
+      [versionId, stage, done, total]
+    )
+    .catch(() => undefined);
+}
+
 export async function processVersion(job: IngestJob): Promise<void> {
   const started = Date.now();
   try {
-    const { pages, pageCount, warnings } = await extract(job.kind, job.buffer);
+    setProgress(job.versionId, "reading");
+    const { pages, pageCount, warnings } = await extract(job.kind, job.buffer, (done, total) =>
+      setProgress(job.versionId, "reading", done, total)
+    );
+    setProgress(job.versionId, "indexing");
     const chunks = chunkPages(pages);
     if (!chunks.length) throw new UserFacingError("No readable text was found in this file.");
 
@@ -96,7 +115,8 @@ export async function processVersion(job: IngestJob): Promise<void> {
         await c.query(`UPDATE document_versions SET status = 'superseded' WHERE id = $1`, [doc.current_version_id]);
       }
       await c.query(
-        `UPDATE document_versions SET status = 'ready', page_count = $2, warnings = $3, error = NULL WHERE id = $1`,
+        `UPDATE document_versions SET status = 'ready', page_count = $2, warnings = $3, error = NULL,
+                progress_stage = NULL, progress_done = NULL, progress_total = NULL WHERE id = $1`,
         [job.versionId, pageCount, warnings]
       );
       await c.query(`UPDATE documents SET current_version_id = $2, updated_at = now() WHERE id = $1`, [job.documentId, job.versionId]);

@@ -7,6 +7,7 @@ import { UploadZone } from "../upload-zone";
 import { Composer } from "./composer";
 import { DocumentsPanel } from "./documents-panel";
 import { AssistantMessage, Thinking, UserMessage } from "./message";
+import { FailedCard, ProcessingCard, ReadyCard, UploadingCard } from "./progress-cards";
 import { Sidebar } from "./sidebar";
 import { SourcePanel } from "./source-panel";
 
@@ -31,7 +32,12 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<{ messageId: string; citation: Citation } | null>(null);
   const [drawer, setDrawer] = useState(false);
+  const [confirmingChat, setConfirmingChat] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [readyNotes, setReadyNotes] = useState<{ id: string; title: string; pages: number | null; newVersion: boolean }[]>([]);
+  const [failedNotes, setFailedNotes] = useState<{ id: string; title: string; message: string }[]>([]);
+  const wasProcessing = useRef<Map<string, DocumentSummary>>(new Map());
 
   const readyDocs = (allDocs ?? []).filter((d) => d.currentVersion !== null);
   const noDocs = allDocs !== null && allDocs.length === 0;
@@ -70,6 +76,28 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
   useEffect(() => {
     if (initialId) void loadThread(initialId);
   }, [initialId, loadThread]);
+
+  // Watch documents change from "reading" to "ready" or "failed" so the main area can say so.
+  useEffect(() => {
+    if (!allDocs) return;
+    const before = wasProcessing.current;
+    const now = new Map<string, DocumentSummary>();
+    for (const d of allDocs) {
+      if (d.latestStatus === "processing") now.set(d.id, d);
+      else if (before.has(d.id)) {
+        const prev = before.get(d.id)!;
+        if (d.latestStatus === "ready") {
+          const note = { id: d.id, title: d.title, pages: d.pageCount, newVersion: prev.currentVersion !== null };
+          setReadyNotes((n) => [...n.filter((x) => x.id !== d.id), note]);
+          setTimeout(() => setReadyNotes((n) => n.filter((x) => x !== note)), 7000);
+        } else if (d.latestStatus === "failed") {
+          setFailedNotes((n) => [...n.filter((x) => x.id !== d.id), { id: d.id, title: d.title, message: d.latestError ?? "Something went wrong." }]);
+        }
+      }
+    }
+    // A deleted document simply disappears from `before`.
+    wasProcessing.current = now;
+  }, [allDocs]);
 
   // Keep the document list live while anything is being read.
   const processing = allDocs?.some((d) => d.latestStatus === "processing") ?? false;
@@ -130,17 +158,47 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
     setError(null);
     setNotFound(false);
     setDrawer(false);
+    setConfirmingChat(false);
     window.history.replaceState(null, "", "/chat");
   }
 
   async function deleteChat() {
-    if (!conversationId || !window.confirm("Delete this conversation? This can’t be undone.")) return;
+    if (!conversationId) return;
     await api(`/conversations/${conversationId}`, { method: "DELETE" }).catch(() => undefined);
     newChat();
     loadConversations();
   }
 
-  const documentsNode = <DocumentsPanel docs={allDocs} maxMb={maxMb} onChanged={documentsChanged} />;
+  // Uploading can end a moment before the refreshed list arrives; hold the card briefly to avoid a flicker.
+  const trackUploading = useCallback((name: string | null) => {
+    if (name) setUploading(name);
+    else setTimeout(() => setUploading(null), 700);
+  }, []);
+
+  // New documents live in the main area while being read, then move to the left panel when ready.
+  const readingNow = (allDocs ?? []).filter((d) => d.latestStatus === "processing");
+  const pendingNew = readingNow.filter((d) => d.currentVersion === null);
+  const sidebarDocs = allDocs ? allDocs.filter((d) => !(d.latestStatus === "processing" && d.currentVersion === null)) : null;
+  const hasProgress = Boolean(uploading) || readingNow.length > 0 || readyNotes.length > 0 || failedNotes.length > 0;
+
+  const progressCards = hasProgress ? (
+    <div className="mb-6 space-y-3">
+      {uploading && <UploadingCard name={uploading} />}
+      {readingNow.map((d) => (
+        <ProcessingCard key={d.id} doc={d} />
+      ))}
+      {readyNotes.map((n) => (
+        <ReadyCard key={n.id} title={n.title} pages={n.pages} newVersion={n.newVersion} />
+      ))}
+      {failedNotes.map((n) => (
+        <FailedCard key={n.id} title={n.title} message={n.message} onDismiss={() => setFailedNotes((f) => f.filter((x) => x.id !== n.id))} />
+      ))}
+    </div>
+  ) : null;
+
+  const documentsNode = (
+    <DocumentsPanel docs={sidebarDocs} maxMb={maxMb} pendingCount={pendingNew.length} onChanged={documentsChanged} onUploading={trackUploading} />
+  );
   const empty = !loadingThread && messages.length === 0 && !pending && !notFound;
 
   return (
@@ -164,11 +222,22 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
             Documents &amp; chats
           </button>
           <p className="hidden truncate text-sm font-medium md:block">{title ?? "New question"}</p>
-          {conversationId && (
-            <button type="button" onClick={deleteChat} className="ml-auto text-sm text-muted hover:text-danger">
-              Delete chat
-            </button>
-          )}
+          {conversationId &&
+            (confirmingChat ? (
+              <div className="ml-auto flex items-center gap-3 text-sm" role="alertdialog" aria-label="Delete this chat">
+                <span className="text-muted">Delete this chat? This can’t be undone.</span>
+                <button type="button" onClick={deleteChat} className="font-medium text-danger hover:underline">
+                  Delete
+                </button>
+                <button type="button" onClick={() => setConfirmingChat(false)} className="text-muted hover:text-ink">
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setConfirmingChat(true)} className="ml-auto text-sm text-muted hover:text-danger">
+                Delete chat
+              </button>
+            ))}
         </div>
 
         <div className="flex-1 overflow-y-auto">
@@ -183,13 +252,15 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
               </p>
             )}
 
-            {empty && noDocs && (
+            {progressCards}
+
+            {empty && noDocs && !uploading && (
               <div className="fade-up pt-4 sm:pt-12">
                 <h1 className="text-center text-3xl font-semibold tracking-tight sm:text-4xl">Add a document to get started</h1>
                 <p className="mx-auto mb-8 mt-3 max-w-md text-center leading-relaxed text-muted">
                   Then ask questions in plain language. Answers come only from your documents, and every claim links to the passage it came from.
                 </p>
-                <UploadZone onUploaded={documentsChanged} maxMb={maxMb} />
+                <UploadZone onUploaded={documentsChanged} onUploading={trackUploading} maxMb={maxMb} />
                 <p className="mt-3 text-center text-xs text-muted">Only you can see your documents. To read and search them, their text is sent to Google’s Gemini API.</p>
               </div>
             )}
@@ -202,7 +273,7 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
                 </p>
                 {nothingReady ? (
                   <p className="mt-8 text-sm text-muted" aria-live="polite">
-                    {processing ? "Reading your document… you can ask as soon as it’s ready." : "None of your documents could be read. Check the panel on the left, or add another file."}
+                    {processing ? "You can start asking as soon as it’s ready." : "None of your documents could be read. Check the panel on the left, or add another file."}
                   </p>
                 ) : (
                   <div className="mt-8 flex flex-wrap justify-center gap-2">

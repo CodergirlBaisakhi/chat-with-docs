@@ -23,6 +23,8 @@ describe("document versions", () => {
     const done = await waitReady(agent, docId, 2);
     expect(done.latestStatus).toBe("ready");
     expect(done.currentVersion).toBe(2);
+    // Progress fields are only meaningful while reading; they're cleared once ready.
+    expect(done).toMatchObject({ latestStage: null, latestDone: null, latestTotal: null });
 
     // Only version 2's chunks exist.
     const chunks = await pool.query(

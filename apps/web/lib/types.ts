@@ -13,6 +13,9 @@ export interface DocumentSummary {
   latestVersion: number;
   latestStatus: VersionStatus;
   latestError: string | null;
+  latestStage: "reading" | "indexing" | null;
+  latestDone: number | null;
+  latestTotal: number | null;
 }
 
 export interface DocumentContent {

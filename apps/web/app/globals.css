@@ -54,3 +54,9 @@
 @media (prefers-reduced-motion: reduce) {
   .fade-up, .typing-dot { animation: none; }
 }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { animation: spin 0.9s linear infinite; }
+@keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
+.bar-indeterminate { animation: slide 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .spinner, .bar-indeterminate { animation: none; } }

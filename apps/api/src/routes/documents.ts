@@ -121,6 +121,9 @@ type DocumentRow = {
   latest_version: number;
   latest_status: "processing" | "ready" | "failed" | "superseded";
   latest_error: string | null;
+  latest_stage: "reading" | "indexing" | null;
+  latest_done: number | null;
+  latest_total: number | null;
 };
 
 documentsRouter.get(
@@ -130,11 +133,12 @@ documentsRouter.get(
       `SELECT d.id, d.title, d.updated_at,
               cv.version AS current_version, cv.page_count, cv.mime_type, cv.warnings,
               (SELECT count(*) FROM chunks c WHERE c.version_id = d.current_version_id)::int AS chunk_count,
-              lv.version AS latest_version, lv.status AS latest_status, lv.error AS latest_error
+              lv.version AS latest_version, lv.status AS latest_status, lv.error AS latest_error,
+              lv.progress_stage AS latest_stage, lv.progress_done AS latest_done, lv.progress_total AS latest_total
          FROM documents d
          LEFT JOIN document_versions cv ON cv.id = d.current_version_id
          JOIN LATERAL (
-           SELECT version, status, error FROM document_versions v
+           SELECT version, status, error, progress_stage, progress_done, progress_total FROM document_versions v
             WHERE v.document_id = d.id ORDER BY version DESC LIMIT 1
          ) lv ON true
         WHERE d.user_id = $1
@@ -155,6 +159,9 @@ documentsRouter.get(
         latestVersion: r.latest_version,
         latestStatus: r.latest_status,
         latestError: r.latest_error,
+        latestStage: r.latest_stage,
+        latestDone: r.latest_done,
+        latestTotal: r.latest_total,
       })),
     });
   })

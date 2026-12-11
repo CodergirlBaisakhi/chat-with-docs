@@ -184,3 +184,13 @@
   Answers from the backup go through the same server-side verification, so a weaker model can
   produce more "not found", not more wrong answers.
 - Users now see "The AI service is busy right now" instead of a generic message.
+
+## Step 9: Visible progress while a document is read
+- **Real progress, not a spinner.** The server records its stage (reading pages X of N, building the
+  index) on the document version; the UI polls it. Progress is best-effort and cosmetic: a failed
+  progress update never fails an upload.
+- **New documents are shown in the main area while they're read,** with a progress bar, and move to the
+  left panel when ready (a green "ready" card confirms it for a few seconds). Failures show a card with
+  the reason until dismissed. New versions of existing documents keep their row in the panel and also
+  get a card that says which version still answers.
+- An "Uploading…" card appears immediately, before the server starts reading.
