@@ -14,11 +14,21 @@ describe("model fallback", () => {
     const urls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       urls.push(url);
-      return url.includes("gemini-3.5-flash-lite") ? ok("from backup") : busy();
+      return url.includes("gemini-flash-latest") ? ok("from backup") : busy();
     }));
     expect(await geminiChat.generate(opts)).toBe("from backup");
-    expect(urls.at(-1)).toContain("gemini-3.5-flash-lite");
-    expect(urls.some((u) => u.includes("gemini-flash-latest"))).toBe(true);
+    expect(urls.at(-1)).toContain("gemini-flash-latest");
+    expect(urls.some((u) => u.includes("gemini-3.5-flash-lite"))).toBe(true);
+  });
+
+  it("on a rate limit (429) switches to the backup without retrying the main model", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      urls.push(url);
+      return url.includes("gemini-flash-latest") ? ok("from backup") : new Response(JSON.stringify({ error: { message: "quota" } }), { status: 429 });
+    }));
+    expect(await geminiChat.generate(opts)).toBe("from backup");
+    expect(urls).toHaveLength(2);
   });
 
   it("reports the main model's error if the backup fails too", async () => {

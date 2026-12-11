@@ -142,6 +142,10 @@ export function ChatWorkspace({ conversationId: initialId }: { conversationId?: 
         window.history.replaceState(null, "", `/chat/${r.conversation.id}`);
       }
       loadConversations();
+      // Re-read the saved chat so the screen always matches what is stored (quietly; a failure here changes nothing).
+      void api<{ messages: ChatMessage[] }>(`/conversations/${r.conversation.id}`)
+        .then((saved) => setMessages(saved.messages))
+        .catch(() => undefined);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
       setDraft(question); // give the question back so nothing is lost

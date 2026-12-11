@@ -7,9 +7,9 @@ const schema = z.object({
   WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 chars"),
   GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required (free at aistudio.google.com)"),
-  GEMINI_CHAT_MODEL: z.string().default("gemini-flash-latest"),
+  GEMINI_CHAT_MODEL: z.string().default("gemini-3.5-flash-lite"),
   // Used automatically when the main chat model is overloaded or rate-limited. Empty string disables it.
-  GEMINI_FALLBACK_MODEL: z.string().default("gemini-3.5-flash-lite"),
+  GEMINI_FALLBACK_MODEL: z.string().default("gemini-flash-latest"),
   GEMINI_EMBED_MODEL: z.string().default("gemini-embedding-001"),
   // Reverse proxies in front of the API (0 = none). Used to find the real client IP for rate limits.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),

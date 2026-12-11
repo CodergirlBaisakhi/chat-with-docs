@@ -25,6 +25,36 @@ describe("answer verification", () => {
     expect(r.status).toBe("answered");
     expect(r.citations[0]?.quote).toBeTruthy();
   });
+  it("treats 5,612.00 and $5,612 as the same amount", async () => {
+    const tax = [P("Taxes (projected): 2026 .... $ 5,612.00 ; 2027 .... $ 5,948.72")];
+    vi.spyOn(chat, "generate").mockResolvedValueOnce(JSON.stringify({ status: "answered", answer: "Projected taxes for 2026 are $5,612 [1].", citations: [{ source: 1, quote: "2026 .... $ 5,612.00" }] }));
+    expect((await answerQuestion("q", tax)).status).toBe("answered");
+  });
+  it("still rejects a different amount", async () => {
+    const tax = [P("Taxes (projected): 2026 .... $ 5,612.00")];
+    vi.spyOn(chat, "generate").mockResolvedValueOnce(JSON.stringify({ status: "answered", answer: "Taxes are $5,613 [1].", citations: [{ source: 1, quote: "2026 .... $ 5,612.00" }] }));
+    expect((await answerQuestion("q", tax)).status).toBe("not_found");
+  });
+  it("accepts a quote that leaves out Markdown formatting", async () => {
+    const md = [P("## Skills\n\n| Area | Tools |\n|---|---|\n| Frontend | **React**, Next.js, Tailwind |\n\n- **Certification:** AWS Cloud Practitioner")];
+    vi.spyOn(chat, "generate").mockResolvedValueOnce(JSON.stringify({ status: "answered", answer: "Frontend: React, Next.js and Tailwind [1].", citations: [{ source: 1, quote: "Frontend React, Next.js, Tailwind" }] }));
+    expect((await answerQuestion("q", md)).status).toBe("answered");
+  });
+  it("asks once more when the reply has no citation markers", async () => {
+    const spy = vi.spyOn(chat, "generate")
+      .mockResolvedValueOnce(JSON.stringify({ status: "answered", answer: "30 days.", citations: [{ source: 1, quote: "no less than thirty (30) days’ written notice" }] }))
+      .mockResolvedValueOnce(JSON.stringify({ status: "answered", answer: "30 days [1].", citations: [{ source: 1, quote: "no less than thirty (30) days’ written notice" }] }));
+    const r = await answerQuestion("q", passages);
+    expect(r.status).toBe("answered");
+    expect(spy).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+  });
+  it("gives up after one retry if there are still no markers", async () => {
+    const spy = vi.spyOn(chat, "generate").mockResolvedValue(JSON.stringify({ status: "answered", answer: "30 days.", citations: [] }));
+    expect((await answerQuestion("q", passages)).status).toBe("not_found");
+    expect(spy).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+  });
   it("rejects an invented quote", async () => {
     expect((await run({ status: "answered", answer: "Sixty days [1].", citations: [{ source: 1, quote: "sixty days notice" }] })).status).toBe("not_found");
   });
@@ -32,7 +62,9 @@ describe("answer verification", () => {
     expect((await run({ status: "answered", answer: "45 days [1].", citations: [{ source: 1, quote: "written notice" }] })).status).toBe("not_found");
   });
   it("rejects an answer with no citations", async () => {
-    expect((await run({ status: "answered", answer: "It is 90 days.", citations: [] })).status).toBe("not_found");
+    const spy = vi.spyOn(chat, "generate").mockResolvedValue(JSON.stringify({ status: "answered", answer: "It is 90 days.", citations: [] }));
+    expect((await answerQuestion("q", passages)).status).toBe("not_found");
+    spy.mockRestore();
   });
   it("drops citations to sources that don't exist and renumbers the rest", async () => {
     const r = await run({ status: "answered", answer: "Lunch [2], notice [1], bogus [7].", citations: [{ source: 1, quote: "written notice" }, { source: 2, quote: "Lunch is from 12 to 2" }] });

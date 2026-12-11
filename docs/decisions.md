@@ -179,7 +179,7 @@
 ## Step 8: Surviving an overloaded AI service
 - **Found in use:** Gemini returned 503 "high demand" and the user saw a generic failure.
 - **Fix:** after one quick retry the chat client switches to a backup model
-  (`GEMINI_FALLBACK_MODEL`, default `gemini-3.5-flash-lite`), also for rate limits (429),
+  (`GEMINI_FALLBACK_MODEL`, default `gemini-flash-latest`; the primary is Flash-Lite because its free daily quota is far larger), also for rate limits (429),
   since limits are per model. Errors a different model wouldn't fix (bad key) don't fall back.
   Answers from the backup go through the same server-side verification, so a weaker model can
   produce more "not found", not more wrong answers.

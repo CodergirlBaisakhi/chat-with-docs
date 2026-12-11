@@ -137,9 +137,11 @@ chatRouter.post(
 
     let result;
     try {
-      const searchQuery = await standaloneQuestion(history, question);
+      const standalone = await standaloneQuestion(history, question);
+      // Search with the user's own words as well as the rewrite: a cut-off or drifting rewrite must not lose the real question.
+      const searchQuery = standalone === question ? question : `${question}\n${standalone}`;
       const passages = await retrieve(userId, searchQuery, documentIds);
-      result = await answerQuestion(searchQuery, passages);
+      result = await answerQuestion(standalone, passages);
     } catch (err) {
       const busy = err instanceof AiError && err.status === 429;
       const overloaded = err instanceof AiError && err.status >= 500;

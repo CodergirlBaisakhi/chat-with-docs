@@ -121,8 +121,8 @@ export const geminiChat: ChatProvider = {
     const canFallBack = fallback !== "" && fallback !== env.GEMINI_CHAT_MODEL;
     let data: GenerateResponse;
     try {
-      // With a backup available, fail over after one quick retry instead of making the user wait.
-      data = await call<GenerateResponse>(`models/${env.GEMINI_CHAT_MODEL}:generateContent`, body, canFallBack ? 1 : MAX_RETRIES);
+      // With a backup available, fail over at once: a daily quota won't clear in a second, and retries would spend more of it.
+      data = await call<GenerateResponse>(`models/${env.GEMINI_CHAT_MODEL}:generateContent`, body, canFallBack ? 0 : MAX_RETRIES);
     } catch (err) {
       if (!canFallBack || !isBusy(err)) throw err;
       console.warn(`chat model busy (${(err as AiError).status}); using fallback model`);
