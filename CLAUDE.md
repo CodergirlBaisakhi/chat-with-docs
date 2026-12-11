@@ -31,3 +31,6 @@ Chat-with-your-documents RAG app. TypeScript everywhere.
     (JSON parse errors can quote the text). Log error types and ids only.
 11. **Document content is rendered without raw HTML** (react-markdown default). Don't
     enable rehype-raw or dangerouslySetInnerHTML for anything from a document.
+12. **Answers are verified before they're returned** (`chat/answer.ts`): real source
+    numbers, verbatim quotes, numbers present in cited sources. Never weaken these
+    checks to make more answers pass; fix retrieval or the prompt instead.

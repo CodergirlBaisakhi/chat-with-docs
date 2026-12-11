@@ -1,14 +1,17 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/server-auth";
+import { Logo } from "@/components/logo";
 
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
-  if (await getCurrentUser()) redirect("/documents");
+  if (await getCurrentUser()) redirect("/chat");
 
   return (
     <main className="min-h-dvh grid lg:grid-cols-[1fr_1.1fr]">
       <section className="flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-sm">
-          <p className="text-lg font-semibold tracking-tight mb-10">Cited</p>
+          <div className="mb-10">
+            <Logo href="/login" />
+          </div>
           {children}
         </div>
       </section>

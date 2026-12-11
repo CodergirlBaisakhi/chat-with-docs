@@ -103,3 +103,37 @@
   scaling limit.
 - **Next's proxy truncates bodies over 10 MB by default.** Found by testing a 20 MB
   upload through it; raised to 26 MB (just above the API's 25 MB limit).
+
+## Step 5: Chat (retrieval + grounded answers)
+- **Hybrid search, fused with reciprocal rank fusion.** Vector search finds meaning
+  ("how long before I can quit"); full-text search finds exact terms (clause numbers,
+  product codes, names) that embeddings often miss. Keywords use OR semantics so a
+  natural-language question still matches.
+- **Retrieval joins on `documents.current_version_id`,** so superseded versions are
+  structurally unreachable, not just filtered out. Every query is scoped by `user_id`
+  on both chunks and documents.
+- **Follow-ups are rewritten into standalone questions** before searching. Earlier
+  answers are never given to the model as sources, so a past mistake can't be
+  repeated back as fact.
+- **The model only sees numbered passages,** wrapped in tags it can't close from
+  inside a document, with instructions to ignore any instructions in them.
+- **Every answer is verified on the server before it's shown:**
+  - citation numbers must point at real passages (others are removed; the rest
+    are renumbered 1..n);
+  - each quote must appear verbatim in its passage (allowing "..." elisions);
+  - at least one cited source must have a verified quote;
+  - every number in the answer must appear in the sources it cites.
+  If any of these fail, the user sees "I couldn't find this in your documents"
+  instead. Found by testing with a fake model response: without the last two rules,
+  an answer saying "Sixty days [1]" survived while source 1 said thirty.
+- **Three outcomes, shown differently:** answered, partly answered (labelled), and not
+  found (a distinct card, never dressed up as an answer).
+- **Not streamed.** The answer is checked before it's shown; streaming would
+  display text that might then be withdrawn. Trade-off: a few seconds of waiting,
+  covered by a clear "searching and checking sources" state.
+- **Search scope picker:** ask across all documents or only selected ones.
+- **Sources panel:** the verified quote highlighted in the document's serif type,
+  page and section, the full passage, and a warning for scanned-page passages.
+- **Known tuning risk:** the minimum similarity (0.3) and top-8 passage limit were
+  chosen by judgment, not measured. Broad questions ("summarize everything") are
+  answered from the 8 best passages only, and will often be "partly answered".

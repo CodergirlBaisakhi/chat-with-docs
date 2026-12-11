@@ -19,3 +19,33 @@ export interface DocumentContent {
   document: { id: string; title: string; version: number | null; filename: string | null; pageCount: number | null; warnings: string[] };
   chunks: { index: number; heading: string | null; pageStart: number | null; pageEnd: number | null; content: string; extraction: Extraction }[];
 }
+
+export type AnswerStatus = "answered" | "partial" | "not_found";
+
+export interface Citation {
+  marker: number;
+  quote: string | null;
+  documentId: string;
+  documentTitle: string;
+  pageStart: number | null;
+  pageEnd: number | null;
+  heading: string | null;
+  content: string;
+  extraction: Extraction;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  status: AnswerStatus | null;
+  redacted: boolean;
+  createdAt: string;
+  citations: Citation[];
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+}
