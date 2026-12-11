@@ -5,6 +5,8 @@ import cookieParser from "cookie-parser";
 import { env } from "./env.js";
 import { pool } from "./db/pool.js";
 import { authRouter } from "./routes/auth.js";
+import { documentsRouter } from "./routes/documents.js";
+import { failInterruptedVersions } from "./ingest/pipeline.js";
 
 const app = express();
 
@@ -26,6 +28,7 @@ app.get("/health", async (_req, res) => {
 });
 
 app.use("/auth", authRouter);
+app.use("/documents", documentsRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Not found" });
@@ -37,4 +40,5 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   res.status(500).json({ error: "Internal server error" });
 });
 
+await failInterruptedVersions();
 app.listen(env.PORT, () => console.log(`api listening on :${env.PORT}`));

@@ -27,3 +27,7 @@ Chat-with-your-documents RAG app. TypeScript everywhere.
    anywhere else. Never log prompt bodies or model output; they contain user documents.
 9. **Auth on every data route.** Protected routes use `requireAuth`, and get the user
    id only through `userIdOf(req)`. Wrap async handlers in `ah()`.
+10. **Never log document content,** including error messages from parsing model output
+    (JSON parse errors can quote the text). Log error types and ids only.
+11. **Document content is rendered without raw HTML** (react-markdown default). Don't
+    enable rehype-raw or dangerouslySetInnerHTML for anything from a document.

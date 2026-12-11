@@ -23,3 +23,19 @@
     @apply outline-2 outline-offset-2 outline-accent;
   }
 }
+
+/* Text quoted from a user's document: serif, so it never looks like the app's own words. */
+.doc-text {
+  @apply font-serif text-[1.02rem] leading-[1.7] text-ink;
+}
+.doc-text p, .doc-text ul, .doc-text ol { @apply my-3; }
+.doc-text ul { @apply list-disc pl-6; }
+.doc-text ol { @apply list-decimal pl-6; }
+.doc-text h1, .doc-text h2, .doc-text h3, .doc-text h4 { @apply font-sans font-semibold mt-5 mb-2; }
+.doc-text h1 { @apply text-xl; }
+.doc-text h2 { @apply text-lg; }
+.doc-text h3, .doc-text h4 { @apply text-base; }
+.doc-text .table-wrap { @apply my-4 overflow-x-auto; }
+.doc-text table { @apply w-full border-collapse font-sans text-sm; }
+.doc-text th, .doc-text td { @apply border border-rule px-2.5 py-1.5 text-left align-top; }
+.doc-text th { @apply bg-paper font-semibold; }

@@ -8,6 +8,13 @@ const config: NextConfig = {
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_URL}/:path*` }];
   },
+  experimental: {
+    // The proxy silently truncates bodies over 10 MB by default, which breaks large PDFs.
+    // Slightly above the API's own 25 MB limit so the API returns the friendly error.
+    proxyClientMaxBodySize: "26mb",
+    // Processing happens after the upload returns, but give slow uploads room.
+    proxyTimeout: 120_000,
+  },
 };
 
 export default config;

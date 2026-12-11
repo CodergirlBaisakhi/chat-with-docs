@@ -99,7 +99,12 @@ export const geminiChat: ChatProvider = {
       systemInstruction: { parts: [{ text: system }] },
       contents: messages.map((m) => ({
         role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: m.text }],
+        parts: [
+          { text: m.text },
+          ...(m.files ?? []).map((f) => ({
+            inlineData: { mimeType: f.mimeType, data: Buffer.from(f.data).toString("base64") },
+          })),
+        ],
       })),
       generationConfig: {
         temperature,

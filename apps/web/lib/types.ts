@@ -1,0 +1,21 @@
+export type VersionStatus = "processing" | "ready" | "failed" | "superseded";
+export type Extraction = "text" | "vision" | "vision_unverified";
+
+export interface DocumentSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+  currentVersion: number | null;
+  pageCount: number | null;
+  mimeType: string | null;
+  chunkCount: number;
+  warnings: string[];
+  latestVersion: number;
+  latestStatus: VersionStatus;
+  latestError: string | null;
+}
+
+export interface DocumentContent {
+  document: { id: string; title: string; version: number | null; filename: string | null; pageCount: number | null; warnings: string[] };
+  chunks: { index: number; heading: string | null; pageStart: number | null; pageEnd: number | null; content: string; extraction: Extraction }[];
+}

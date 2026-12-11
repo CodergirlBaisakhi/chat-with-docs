@@ -12,6 +12,8 @@ export interface EmbeddingProvider {
 export interface ChatMessage {
   role: "user" | "assistant";
   text: string;
+  /** Files sent with the message, e.g. a few PDF pages to transcribe. */
+  files?: { mimeType: string; data: Uint8Array }[];
 }
 
 export interface GenerateOptions {

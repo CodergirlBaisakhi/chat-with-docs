@@ -67,3 +67,39 @@
   builds work offline and in Docker, and no third party sees our users' page loads.
 - **Dependencies pinned to exact versions** at least two weeks old, to reduce
   supply-chain risk from freshly published releases.
+
+## Step 4: Upload and processing (ingestion)
+- **Originals are never stored.** Files are held in memory, processed and discarded;
+  only extracted text and embeddings are kept. Less to leak, less to delete.
+  Trade-off: re-processing (e.g. with a better parser later) needs a re-upload, and
+  a server restart mid-processing fails that upload (the user is told to re-upload).
+- **PDFs: AI reading, checked against the file's own text.** Gemini transcribes pages
+  4 at a time into Markdown, recovering tables, headings and scanned pages. Each page
+  is then checked against the PDF's text layer: every number Gemini wrote must exist
+  in the file (zero tolerance), and it must keep at least 85% of the words. If not,
+  that page uses the plain text layer instead (faithful, but table layout lost).
+  A transcription error can't put a number into the index that isn't in the file.
+- **Scanned pages** (no text layer) can only be read by AI and can't be checked. Their
+  chunks are labelled `vision_unverified`, and the UI says so.
+- **Word files:** converted via HTML to Markdown so tables survive. The first row of
+  each table becomes its header (Word rarely marks one).
+- **Structure-aware chunking** (~500 tokens): splits at headings, never mid-table-row,
+  repeats a table's header row in every chunk of it (including across pages), and
+  records the heading trail and page range of each chunk. Embeddings include the
+  document title and section, so a chunk is findable by where it sits, not just its words.
+- **File type from the bytes,** not the extension or the browser's claim.
+- **Exact duplicates rejected** (same SHA-256 as a live version): "You've already
+  uploaded this file as X".
+- **Versions swap atomically.** New chunks are inserted, the old version's chunks
+  deleted, and `current_version_id` updated in one transaction. If an older upload
+  finishes after a newer one, it is discarded, not made live.
+- **While a new version is processing, the old one still answers**, and the UI says so
+  plainly. Alternative considered: block answers from that document until the new
+  version is ready. Rejected because a failed upload would leave the user with nothing.
+- **"View extracted text" page** per document: users can see exactly what the app read.
+  Addresses "documents written by other people, I don't know what's in them" and
+  makes extraction mistakes visible instead of silent.
+- **In-process queue (2 at a time),** no Redis. Fine for one server; noted as a
+  scaling limit.
+- **Next's proxy truncates bodies over 10 MB by default.** Found by testing a 20 MB
+  upload through it; raised to 26 MB (just above the API's 25 MB limit).
